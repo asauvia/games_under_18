@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rolling Dice</title>
+<style>
+* { box-sizing: border-box; margin: 0; }
+body {
+    min-height: 100vh; display: grid; place-items: center; padding: 24px; color: #eef0fa;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(ellipse at 50% 0, #2a2d57 0, transparent 60%), #090b16;
+}
+main { width: min(940px, 100%); text-align: center; }
+h1 { font-size: 30px; letter-spacing: 6px; font-weight: 300; }
+h1 b { font-weight: 600; color: #d9b66b; }
+.sub { opacity: .5; margin: 8px 0 20px; font-size: 14px; letter-spacing: 1px; }
+.stage { border-radius: 28px; overflow: hidden; padding-bottom: 24px;
+    background: radial-gradient(ellipse at 50% 35%, #232647 0, #0d0f1f 75%);
+    border: 1px solid rgba(217, 182, 107, .25); box-shadow: 0 30px 70px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .06); }
+#scene { height: min(500px, 62vh); cursor: grab; }
+#scene:active { cursor: grabbing; }
+#scene canvas { display: block; }
+.hint { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; opacity: .35; margin-bottom: 10px; }
+.result { margin: 2px 0 20px; min-height: 44px; font-size: 27px; font-weight: 300; letter-spacing: .5px; }
+.result span { color: #d9b66b; font-weight: 600; }
+button { border: 1px solid #d9b66b; cursor: pointer; font-size: 14px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase;
+    color: #1a1406; padding: 14px 44px; border-radius: 999px; background: linear-gradient(180deg, #ecd08e, #c39a45);
+    box-shadow: 0 10px 28px rgba(217, 182, 107, .25); transition: transform .2s, opacity .2s; }
+button:hover:not(:disabled) { transform: translateY(-2px); }
+button:disabled { opacity: .4; cursor: default; }
+@media (max-width: 640px) { .result { font-size: 20px; } }
+</style>
+</head>
+<body>
+<main>
+    <h1>ROLLING <b>DICE</b></h1>
+    <p class="sub">Three dice. Three tasks. One challenge.</p>
+    <div class="stage">
+        <div id="scene"></div>
+        <div class="hint">Drag to orbit · scroll to zoom</div>
+        <div class="result" id="result">Throw the dice</div>
+        <button id="roll">Roll</button>
+    </div>
+</main>
+<script src="lib/three.js"></script>
+<script src="lib/orbit_controls.js"></script>
+<script src="lib/cannon.min.js"></script>
+<script>
+// Every face of every die carries a task; the three top faces combine into one sentence.
+const DICE = [
+    {accent: "#5b3fd1", tasks: ["🎤 Sing", "💃 Dance", "🏃 Run in place", "🧘 Stretch", "🎭 Act", "🤸 Jump"]},
+    {accent: "#0f8b8d", tasks: ["🐢 slowly", "⚡ quickly", "🤫 silently", "📢 loudly", "🤪 sillily", "🎬 dramatically"]},
+    {accent: "#b8741a", tasks: ["⏱ for 10 sec", "⏱ for 20 sec", "⏱ for 30 sec", "⏱ for 45 sec", "⌛ for 1 min", "😂 till you laugh"]}
+];
+const SIZE = 3.4, HALF = SIZE / 2;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// Box faces in three.js order (+x, -x, +y, -y, +z, -z) carry task numbers 3, 4, 1, 6, 2, 5.
+const SLOTS = [
+    {n: 3, normal: V(1, 0, 0)}, {n: 4, normal: V(-1, 0, 0)}, {n: 1, normal: V(0, 1, 0)},
+    {n: 6, normal: V(0, -1, 0)}, {n: 2, normal: V(0, 0, 1)}, {n: 5, normal: V(0, 0, -1)}
+];
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// ================= rendering: scene, camera, orbit controls, lights =================
+const el = $("scene");
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.gammaInput = renderer.gammaOutput = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+el.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 1, 200);
+camera.position.set(0, 26, 20);
+const controls = new THREE.OrbitControls(camera, el);
+controls.center = V(0, 1, 0);
+controls.minDistance = 14; controls.maxDistance = 48; controls.maxPolarAngle = Math.PI / 2.15;
+
+// a small studio environment (soft boxes) so glossy surfaces have something to reflect
+function studioEnvironment() {
+    const faces = [0, 1, 2, 3, 4, 5].map(i => {
+        const c = document.createElement("canvas"); c.width = c.height = 128;
+        const g = c.getContext("2d");
+        const grad = g.createLinearGradient(0, 0, 0, 128);
+        if (i === 2) { grad.addColorStop(0, "#fff"); grad.addColorStop(1, "#dfe4ff"); }      // +y: ceiling light
+        else if (i === 3) { grad.addColorStop(0, "#1a1b2e"); grad.addColorStop(1, "#0a0b14"); } // -y
+        else { grad.addColorStop(0, "#9aa3d6"); grad.addColorStop(1, "#1d2040"); }
+        g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+        if (i < 2 || i > 3) { g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(34, 22, 60, 38); }
+        return c;
+    });
+    const env = new THREE.CubeTexture(faces);
+    env.needsUpdate = true;
+    return env;
+}
+const env = studioEnvironment();
+
+scene.add(new THREE.HemisphereLight(0xdfe4ff, 0x2a2540, 0.55));
+const key = new THREE.DirectionalLight(0xfff1dc, 0.9);
+key.position.set(9, 24, 12);
+key.castShadow = true; key.shadow.bias = -0.0008;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, {left: -13, right: 13, top: 13, bottom: -13, near: 5, far: 60});
+const rimLight = new THREE.DirectionalLight(0x8fa8ff, 0.35);
+rimLight.position.set(-12, 10, -14);
+scene.add(key, rimLight);
+
+// ================= the bowl: one smooth profile drives both the mesh and the collider =================
+const profile = new THREE.SplineCurve([[0, 0], [4, 0], [5.8, .15], [7.2, 1.1], [8.4, 2.9], [9.2, 5.2]].map(p => new THREE.Vector2(...p))).getPoints(48);
+const inwardNormal = (pts, i) => {                       // normal of the profile, pointing into the bowl
+    const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)];
+    return new THREE.Vector2(-(b.y - a.y), b.x - a.x).normalize();
+};
+const THICK = .7;
+const outer = profile.map((p, i) => p.clone().addScaledVector(inwardNormal(profile, i), -THICK));
+const bowl = new THREE.Mesh(new THREE.LatheGeometry(profile.concat(outer.slice().reverse()), 120),
+    new THREE.MeshStandardMaterial({color: 0x171a36, roughness: .45, metalness: .3, envMap: env, envMapIntensity: .55, side: THREE.DoubleSide}));
+bowl.castShadow = bowl.receiveShadow = true;
+const rimMid = profile[profile.length - 1].clone().add(outer[outer.length - 1]).multiplyScalar(.5);
+const rim = new THREE.Mesh(new THREE.TorusGeometry(rimMid.x, .34, 20, 120),
+    new THREE.MeshStandardMaterial({color: 0xd9b66b, roughness: .28, metalness: .95, envMap: env}));
+rim.rotation.x = Math.PI / 2; rim.position.y = rimMid.y; rim.castShadow = true;
+const table = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.ShadowMaterial({opacity: .5}));
+table.rotation.x = -Math.PI / 2; table.position.y = -THICK - .01; table.receiveShadow = true;
+scene.add(bowl, rim, table);
+
+// ================= dice: rounded cubes with a task engraved-looking on every face =================
+function roundedCube(size, radius, seg) {
+    const g = new THREE.BoxBufferGeometry(size, size, size, seg, seg, seg);
+    const pos = g.attributes.position, nor = g.attributes.normal, h = size / 2 - radius;
+    const v = new THREE.Vector3(), inner = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        inner.set(Math.max(-h, Math.min(h, v.x)), Math.max(-h, Math.min(h, v.y)), Math.max(-h, Math.min(h, v.z)));
+        v.sub(inner);
+        if (v.lengthSq() > 0) {
+            v.normalize();
+            nor.setXYZ(i, v.x, v.y, v.z);
+            pos.setXYZ(i, inner.x + v.x * radius, inner.y + v.y * radius, inner.z + v.z * radius);
+        }
+    }
+    return g;
+}
+function faceTexture(text, accent) {
+    const c = document.createElement("canvas"); c.width = c.height = 512;
+    const g = c.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, 512, 512);
+    bg.addColorStop(0, "#fbf7ee"); bg.addColorStop(1, "#e6dfd0");
+    g.fillStyle = bg; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2500; i++) {                         // fine grain, like cast resin
+        g.fillStyle = `rgba(90,70,40,${Math.random() * .035})`;
+        g.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+    }
+    g.strokeStyle = accent; g.globalAlpha = .35; g.lineWidth = 4;
+    g.strokeRect(56, 56, 400, 400); g.globalAlpha = 1;
+    const [icon, ...words] = text.split(" ");
+    g.textAlign = "center"; g.fillStyle = accent;
+    g.font = "170px 'Apple Color Emoji','Segoe UI Emoji',sans-serif"; g.fillText(icon, 256, 255);
+    g.font = "600 56px 'Segoe UI',Helvetica,Arial,sans-serif"; g.fillText(words.join(" "), 256, 380, 340);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding; t.anisotropy = 8;
+    return t;
+}
+const dieGeometry = roundedCube(SIZE, .3, 24);
+
+// ================= physics =================
+const world = new CANNON.World();
+world.gravity.set(0, -70, 0);
+world.broadphase = new CANNON.SAPBroadphase(world);
+world.solver.iterations = 14;
+world.allowSleep = true;
+world.defaultContactMaterial.friction = .32;
+world.defaultContactMaterial.restitution = .32;
+
+const ground = new CANNON.Body({mass: 0, shape: new CANNON.Plane()});
+ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+world.addBody(ground);
+
+// The bowl wall is collided analytically against the same profile that draws it: every corner of a die is
+// tested against the surface and pushed back with a proper impulse, so a die can never get out of the bowl.
+const wallLine = profile.concat([new THREE.Vector2(profile[profile.length - 1].x, 40)]);    // continues straight up past the rim
+const wallNormals = wallLine.map((_, i) => inwardNormal(wallLine, i));
+const corner = new CANNON.Vec3(), rel = new CANNON.Vec3(), nrm = new CANNON.Vec3(), tmp = new CANNON.Vec3(), tmp2 = new CANNON.Vec3();
+function effectiveMass(body, r, n) {                          // 1 / (impulse needed per unit of velocity change along n)
+    r.cross(n, tmp); body.invInertiaWorld.vmult(tmp, tmp); tmp.cross(r, tmp2);
+    return 1 / (body.invMass + n.dot(tmp2));
+}
+function collideWithBowl(body) {
+    for (let sx = -1; sx <= 1; sx += 2) for (let sy = -1; sy <= 1; sy += 2) for (let sz = -1; sz <= 1; sz += 2) {
+        body.pointToWorldFrame(new CANNON.Vec3(sx * (HALF - .08), sy * (HALF - .08), sz * (HALF - .08)), corner);
+        const r = Math.hypot(corner.x, corner.z);
+        if (r < 5) continue;                                  // flat floor: the physics engine handles it
+        let best = 0, bd = Infinity;                          // nearest point of the bowl profile
+        for (let i = 0; i < wallLine.length; i++) {
+            const d = (wallLine[i].x - r) ** 2 + (wallLine[i].y - corner.y) ** 2;
+            if (d < bd) { bd = d; best = i; }
+        }
+        const n2 = wallNormals[best], depth = -((r - wallLine[best].x) * n2.x + (corner.y - wallLine[best].y) * n2.y);
+        if (depth <= 0) continue;                             // still inside the bowl
+        const ux = corner.x / r, uz = corner.z / r;
+        nrm.set(ux * n2.x, n2.y, uz * n2.x);                  // wall normal in 3D, pointing into the bowl
+        body.position.vadd(nrm.scale(depth), body.position);  // push out of the wall
+        corner.vadd(nrm.scale(depth), corner);
+        corner.vsub(body.position, rel);
+        const vel = body.velocity.vadd(body.angularVelocity.cross(rel));
+        const vn = vel.dot(nrm);
+        if (vn < 0) {
+            const jn = -(1 + (vn < -2 ? .35 : 0)) * vn * effectiveMass(body, rel, nrm);   // no micro-bounce when resting
+            body.applyImpulse(nrm.scale(jn), corner);
+            const vt = vel.vsub(nrm.scale(vn)), speed = vt.norm();   // wall friction
+            if (speed > 1e-4) {
+                vt.scale(-1 / speed, vt);
+                body.applyImpulse(vt.scale(Math.min(.35 * jn, speed * effectiveMass(body, rel, vt))), corner);
+            }
+        }
+    }
+}
+
+const dice = DICE.map((d, i) => {
+    const mesh = new THREE.Mesh(dieGeometry, SLOTS.map(s => new THREE.MeshStandardMaterial({
+        map: faceTexture(d.tasks[s.n - 1], d.accent), roughness: .3, metalness: 0, envMap: env, envMapIntensity: .7})));
+    mesh.castShadow = true;
+    scene.add(mesh);
+    const body = new CANNON.Body({mass: 1, shape: new CANNON.Box(new CANNON.Vec3(HALF - .08, HALF - .08, HALF - .08))});
+    body.linearDamping = .04; body.angularDamping = .3;
+    body.allowSleep = true; body.sleepSpeedLimit = .6; body.sleepTimeLimit = .5;
+    world.addBody(body);
+    return {mesh, body, tasks: d.tasks};
+});
+
+function toss(d, i) {                                         // release a die above the bowl with a random throw
+    const b = d.body;
+    b.position.set((i - 1) * 3 + rand(-.8, .8), 9 + i * 4, rand(-4, -2));
+    b.quaternion.setFromEuler(rand(0, 6.28), rand(0, 6.28), rand(0, 6.28), "XYZ");
+    b.velocity.set(rand(-2.5, 2.5), rand(-4, 0), rand(3, 7));
+    b.angularVelocity.set(rand(-22, 22), rand(-22, 22), rand(-22, 22));
+    b.wakeUp();
+}
+const MAX_SPEED = 38;
+let simTime = 0;                                              // simulated seconds (so a slow frame rate does not change the outcome)
+function stepWorld() {                                        // fixed small step: fast dice cannot tunnel through the wall
+    dice.forEach(d => {
+        const b = d.body, r = Math.hypot(b.position.x, b.position.z);
+        if (b.velocity.length() > MAX_SPEED) b.velocity.scale(MAX_SPEED / b.velocity.length(), b.velocity);
+        if (r > 10 || b.position.y < -1 || (b.position.y < 1 && r > 6.5)) {   // safety net: never leave the bowl
+            b.position.set(rand(-1, 1), 8, rand(-1, 1)); b.velocity.set(0, 0, 0); b.angularVelocity.set(rand(-9, 9), rand(-9, 9), rand(-9, 9)); b.wakeUp();
+        }
+    });
+    dice.forEach(d => { if (d.body.sleepState !== CANNON.Body.SLEEPING) collideWithBowl(d.body); });
+    world.step(1 / 240);
+    simTime += 1 / 240;
+}
+const sync = () => dice.forEach(d => { d.mesh.position.copy(d.body.position); d.mesh.quaternion.copy(d.body.quaternion); });
+const topFace = d => {                                        // which task faces up, and how flat it lies
+    const q = d.mesh.quaternion; let best = null;
+    SLOTS.forEach(s => { const y = s.normal.clone().applyQuaternion(q).y; if (!best || y > best.y) best = {n: s.n, y}; });
+    return best;
+};
+
+// A die resting on the curved wall or leaning on another die is lobbed back to the flat floor
+function untangle() {
+    const bad = dice.filter(d => topFace(d).y < .88 || Math.hypot(d.body.position.x, d.body.position.z) > 5.9);
+    bad.forEach(d => {
+        const p = d.body.position;
+        d.body.wakeUp();
+        d.body.velocity.set(-p.x * .9, 11, -p.z * .9);
+        d.body.angularVelocity.set(rand(-9, 9), rand(-9, 9), rand(-9, 9));
+    });
+    return bad.length;
+}
+
+// let the dice settle once before the first frame so the bowl is not empty
+dice.forEach(toss);
+for (let tries = 0; tries < 6; tries++) {
+    for (let i = 0; i < 1200; i++) stepWorld();
+    sync();
+    if (!untangle()) break;
+}
+sync();
+
+// ================= loop, resize, UI =================
+function resize() {
+    renderer.setSize(el.clientWidth, el.clientHeight);
+    camera.aspect = el.clientWidth / el.clientHeight; camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize); resize();
+
+let rolling = null, last = performance.now(), acc = 0;
+(function frame(now) {
+    requestAnimationFrame(frame);
+    acc += Math.min((now - last) / 1000, .05); last = now;
+    while (acc >= 1 / 240) { stepWorld(); acc -= 1 / 240; }
+    sync();
+    if (rolling) rolling();
+    controls.update();
+    renderer.render(scene, camera);
+})(performance.now());
+
+$("roll").onclick = () => {
+    $("roll").disabled = true; $("result").textContent = "Rolling...";
+    dice.forEach(toss);
+    const start = simTime; let calmSince = null, retries = 0;
+    rolling = () => {
+        const now = simTime;
+        const moving = dice.some(d => d.body.velocity.length() > .6 || d.body.angularVelocity.length() > 1.2);
+        if (moving) calmSince = null; else if (calmSince === null) calmSince = now;
+        if ((calmSince === null || now - calmSince < .4) && now - start < 9) return;
+        // a die leaning on the wall or on another die is lobbed back so every roll lands flat
+        if (retries < 3 && untangle()) { retries++; calmSince = null; return; }
+        rolling = null;
+        const [a, b, c] = dice.map(d => d.tasks[topFace(d).n - 1].split(" ").slice(1).join(" "));
+        $("result").innerHTML = `<span>${a}</span> ${b} <span>${c}</span>`;
+        $("roll").textContent = "Roll again"; $("roll").disabled = false;
+    };
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: "Nunito", ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif;
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(251, 207, 232, 0.45) 0%, transparent 38%),
+      radial-gradient(circle at 88% 15%, rgba(196, 181, 253, 0.4) 0%, transparent 40%),
+      radial-gradient(circle at 50% 90%, rgba(167, 243, 208, 0.35) 0%, transparent 45%);
+    background-attachment: fixed;
+  }
+}
+
+.cute-card {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  border: 2px solid rgba(244, 114, 182, 0.16);
+  box-shadow: 0 14px 34px -14px rgba(190, 24, 93, 0.14), 0 4px 12px -4px rgba(139, 92, 246, 0.08);
+}
+
+.cute-btn-pink {
+  background: linear-gradient(180deg, #fb7185 0%, #f43f5e 100%);
+  box-shadow: 0 6px 0 #e11d48, 0 10px 20px -6px rgba(244, 63, 94, 0.4);
+}
+.cute-btn-pink:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+.cute-btn-pink:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 3px 0 #e11d48, 0 6px 12px -4px rgba(244, 63, 94, 0.35);
+}
+
+.cute-btn-mint {
+  background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
+  box-shadow: 0 6px 0 #059669, 0 10px 20px -6px rgba(16, 185, 129, 0.35);
+}
+.cute-btn-mint:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+.cute-btn-mint:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 3px 0 #059669, 0 6px 12px -4px rgba(16, 185, 129, 0.3);
+}
+
+/* Soft pastel thin scrollbars */
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(244, 114, 182, 0.3);
+  border-radius: 9999px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(244, 114, 182, 0.5);
+}

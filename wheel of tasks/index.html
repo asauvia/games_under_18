@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wheel of Tasks</title>
+<style>
+* { box-sizing: border-box; margin: 0; }
+body {
+    min-height: 100vh; display: grid; place-items: center; padding: 24px; color: #eef0fa;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(ellipse at 50% 0, #2a2d57 0, transparent 60%), #090b16;
+}
+main { width: min(760px, 100%); text-align: center; }
+h1 { font-size: 30px; letter-spacing: 6px; font-weight: 300; }
+h1 b { font-weight: 600; color: #d9b66b; }
+.sub { opacity: .5; margin: 8px 0 22px; font-size: 14px; letter-spacing: 1px; }
+.levels { display: inline-flex; padding: 5px; gap: 4px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(217, 182, 107, .25); }
+.levels button { border: 0; cursor: pointer; padding: 10px 24px; border-radius: 999px; background: transparent; color: #aab0d4;
+    font-size: 13px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; transition: .25s; }
+.levels button.on { color: #1a1406; background: linear-gradient(180deg, #ecd08e, #c39a45); box-shadow: 0 6px 18px rgba(217, 182, 107, .3); }
+.tune { margin-top: 14px; display: flex; gap: 22px; justify-content: center; flex-wrap: wrap; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; opacity: .85; }
+.tune label { display: flex; align-items: center; gap: 8px; color: #aab0d4; }
+.tune select { appearance: none; background: rgba(255, 255, 255, .06); color: #eef0fa; border: 1px solid rgba(217, 182, 107, .3); border-radius: 999px;
+    padding: 7px 16px; font: inherit; letter-spacing: 1px; cursor: pointer; outline: none; }
+.tune select option { background: #10122a; }
+.stage { position: relative; margin: 18px auto 6px; width: min(560px, 100%); aspect-ratio: 1; }
+canvas { width: 100%; height: 100%; display: block; filter: drop-shadow(0 30px 40px rgba(0, 0, 0, .6)); }
+.spin { border: 1px solid #d9b66b; cursor: pointer; font-size: 14px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase;
+    color: #1a1406; padding: 14px 54px; border-radius: 999px; background: linear-gradient(180deg, #ecd08e, #c39a45);
+    box-shadow: 0 10px 28px rgba(217, 182, 107, .25); transition: transform .2s, opacity .2s; }
+.spin:hover:not(:disabled) { transform: translateY(-2px); }
+.spin:disabled { opacity: .4; cursor: default; }
+#reveal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; perspective: 1400px;
+    background: radial-gradient(ellipse at 50% 40%, rgba(40, 44, 92, .75), rgba(5, 6, 14, .92)); backdrop-filter: blur(10px);
+    opacity: 0; visibility: hidden; transition: opacity .4s, visibility .4s; }
+#reveal.on { opacity: 1; visibility: visible; }
+#sparks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rcard { position: relative; width: min(400px, 92vw); height: min(520px, 76vh); transform: scale(.2) translateY(160px) rotate(-8deg); opacity: 0;
+    transform-style: preserve-3d; filter: drop-shadow(0 40px 60px rgba(0, 0, 0, .7)); }
+#reveal.on .rcard { animation: rise .8s cubic-bezier(.2, 1.1, .3, 1) forwards; }
+@keyframes rise { to { transform: none; opacity: 1; } }
+.flip { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 1s cubic-bezier(.3, 1.3, .4, 1) .75s; }
+#reveal.on .flip { transform: rotateY(180deg); }
+.face { position: absolute; inset: 0; border-radius: 28px; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+.back { display: grid; place-items: center; font-size: 90px; color: #1a1406;
+    background: repeating-linear-gradient(45deg, rgba(0,0,0,.08) 0 10px, transparent 10px 20px), linear-gradient(145deg, #f4e2a6, #c39a45 55%, #8a6a2b);
+    border: 3px solid #f4e2a6; }
+.front { transform: rotateY(180deg); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px 28px;
+    background: radial-gradient(ellipse at 50% 0, #2c3070, #12142e 70%); border: 2px solid #d9b66b; box-shadow: inset 0 0 60px rgba(217, 182, 107, .12); }
+.front::after { content: ""; position: absolute; top: 0; bottom: 0; width: 45%; left: -60%; transform: skewX(-20deg); pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 244, 205, .22), transparent); }
+#reveal.on .front::after { animation: shine 1.2s ease 1.5s forwards; }
+@keyframes shine { to { left: 130%; } }
+.front > * { opacity: 0; transform: translateY(14px); }
+#reveal.on .front > * { animation: up .6s ease forwards; }
+#reveal.on .front > :nth-child(1) { animation-delay: 1.35s; } #reveal.on .front > :nth-child(2) { animation-delay: 1.5s; }
+#reveal.on .front > :nth-child(3) { animation-delay: 1.65s; } #reveal.on .front > :nth-child(4) { animation-delay: 1.8s; } #reveal.on .front > :nth-child(5) { animation-delay: 2s; }
+@keyframes up { to { opacity: 1; transform: none; } }
+.front .emoji { font-size: 84px; line-height: 1; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .5)); animation: bob 2.4s ease-in-out 2.2s infinite; }
+@keyframes bob { 50% { transform: translateY(-8px) rotate(4deg); } }
+.front .badge { margin: 18px 0 10px; padding: 4px 14px; border-radius: 999px; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; font-weight: 700; color: #1a1406; }
+.front h2 { font-size: 28px; font-weight: 600; color: #d9b66b; letter-spacing: .5px; }
+.front p { margin-top: 12px; font-size: 19px; line-height: 1.45; font-weight: 300; }
+.front .acts { margin-top: 26px; display: flex; gap: 12px; }
+.front .acts button { cursor: pointer; font: 600 12px "Segoe UI", sans-serif; letter-spacing: 2px; text-transform: uppercase; padding: 11px 24px; border-radius: 999px;
+    border: 1px solid #d9b66b; color: #d9b66b; background: transparent; }
+.front .acts button.gold { color: #1a1406; background: linear-gradient(180deg, #ecd08e, #c39a45); }
+.muted { margin-top: 22px; opacity: .45; font-size: 14px; letter-spacing: 2px; text-transform: uppercase; }
+.tools { margin-top: 16px; font-size: 12px; opacity: .4; letter-spacing: 1px; }
+.tools button { background: none; border: 0; color: inherit; cursor: pointer; letter-spacing: inherit; text-decoration: underline; }
+</style>
+</head>
+<body>
+<main>
+    <h1>WHEEL OF <b>TASKS</b></h1>
+    <p class="sub">Pick your courage, spin, and obey the wheel.</p>
+    <div class="levels" id="levels"></div>
+    <div class="tune">
+        <label>Segments <select id="segs"><option>6</option><option>8</option><option selected>10</option><option>12</option></select></label>
+        <label>Spin <select id="speed"><option value=".6">Quick</option><option value="1" selected>Normal</option><option value="1.8">Epic</option></select></label>
+    </div>
+    <div class="stage"><canvas id="wheel"></canvas></div>
+    <button class="spin" id="spin">Spin</button>
+    <div class="muted" id="status">Spin to reveal your task</div>
+    <div class="tools"><span id="count"></span> · <button id="sound">Sound on</button></div>
+</main>
+<div id="reveal">
+    <canvas id="sparks"></canvas>
+    <div class="rcard"><div class="flip"><div class="face back">★</div><div class="face front" id="front"></div></div></div>
+</div>
+<script>
+// [emoji, short label shown on the wheel, full task]
+const TASKS = {
+    easy: [
+        ["🏴‍☠️", "Pirate talk", "Talk like a pirate until your next turn. Arrr!"],
+        ["🐔", "Chicken walk", "Do a chicken walk across the room, clucking proudly."],
+        ["🤐", "Silent dinner", "Act out your favourite meal without making a sound."],
+        ["🎤", "Spoon singer", "Sing the chorus of any song using a spoon as your microphone."],
+        ["🦸", "Hero pose", "Strike your best superhero pose and hold it for 10 seconds."],
+        ["🐱", "Meow replies", "Answer every question with \"meow\" for one minute."],
+        ["🤳", "Silly face", "Pull your silliest face and keep it for 5 seconds."],
+        ["🤖", "Low battery bot", "Dance like a robot that is almost out of battery."],
+        ["🐧", "Penguin waddle", "Waddle like a penguin to the nearest door and back."],
+        ["🎬", "Trailer voice", "Describe your day in a dramatic movie-trailer voice."],
+        ["🧙", "Wise wizard", "Greet everyone as a very wise, very old wizard."],
+        ["👅", "Lorry twister", "Say \"red lorry, yellow lorry\" five times fast."],
+        ["🐘", "Elephant trunk", "Pick up an object using only your elbow as a trunk."],
+        ["🥸", "Fancy accent", "Speak in a fancy fake accent for the next 2 minutes."],
+        ["🪞", "Mirror me", "Mirror every move of the person on your left for 30 seconds."],
+        ["🦖", "T-rex arms", "Do everyday tasks with T-rex arms for one minute."],
+        ["📢", "Town crier", "Shout \"Hear ye, hear ye!\" and announce a fun fact about yourself."],
+        ["🐒", "Monkey name", "Say your own name like a monkey would."],
+        ["🎭", "Lost pen sigh", "Give a dramatic sigh as if you just lost your favourite pen."],
+        ["🍌", "Banana phone", "Phone a friend dramatically using a banana, or an imaginary one."],
+        ["🤫", "Whisper only", "Whisper everything you say for the next two minutes."],
+        ["👑", "Royal wave", "Wave to everybody like royalty, elbow-wrist-elbow style."],
+        ["🐶", "Puppy hello", "Greet the next person like an overexcited puppy."],
+        ["🌧️", "Weather report", "Deliver a super serious weather report about the room."],
+        ["🗿", "Statue mode", "Freeze like a statue until someone makes you laugh."],
+        ["🐸", "Frog hops", "Hop like a frog three times, ribbit included."],
+        ["🎩", "Bad magician", "Perform a magic trick with absolutely zero skill."],
+        ["🐢", "Slow motion", "Do everything in slow motion for one minute."],
+        ["🎂", "Birthday song", "Sing happy birthday to a random object nearby."],
+        ["💐", "Compliment storm", "Give someone a compliment so over the top it is ridiculous."],
+        ["🦆", "Duck lips", "Say a full sentence with duck lips on."],
+        ["🎻", "Opera snack", "Order a snack in a full opera voice."],
+        ["🧸", "Teddy talk", "Have a short serious chat with a cushion or stuffed toy."],
+        ["😎", "Action walk", "Walk in slow motion like an action hero leaving an explosion."],
+        ["🥁", "Table drummer", "Drum a cool beat on the table using only your fingers."],
+        ["🤡", "Nose clown", "Draw a clown face in the air using only your nose."]
+    ],
+    medium: [
+        ["💃", "20s dance", "Dance for 20 seconds without repeating a single move."],
+        ["🎙️", "Name rap", "Rap an introduction of yourself, with a beat if you can."],
+        ["🧦", "Sock puppet", "Make a sock puppet and let it give a 30-second speech."],
+        ["🎭", "Soap opera", "Act out a dramatic soap-opera scene with a partner."],
+        ["🧘", "Yoga story", "Tell a one-minute story while holding a yoga pose."],
+        ["📺", "Shopping channel", "Sell a random object like it is the best thing ever made."],
+        ["🦜", "Parrot", "Repeat everything the person on your right says for 1 minute."],
+        ["🍕", "Pizza mime", "Mime making a pizza from scratch and let others guess each step."],
+        ["🎸", "Air guitar solo", "Perform a 20-second air guitar solo with full rock-star faces."],
+        ["🕵️", "Secret agent", "Whisper a secret mission to each person using only code words."],
+        ["🐓", "Rooster wake-up", "Wake everyone up as a rooster at dawn."],
+        ["📰", "News anchor", "Read out something silly from your pocket or bag as breaking news."],
+        ["🦸", "Villain laugh", "Deliver an evil villain monologue about why you are late."],
+        ["🛒", "Mannequin", "Stay perfectly still as a shop mannequin while others pose you."],
+        ["🍦", "Ice-cream critic", "Review an imaginary ice cream like a food critic."],
+        ["🐻", "Bear hug tour", "Give a bear hug to everyone, or a high-five if they decline."],
+        ["🎤", "Song swap", "Sing a nursery rhyme in the style of heavy metal."],
+        ["🧜", "Mermaid", "Move across the room using only mermaid flops, no feet."],
+        ["🥷", "Ninja snack", "Sneak a snack across the room without anyone noticing."],
+        ["🎨", "Blind portrait", "Draw a portrait of someone with your eyes closed."],
+        ["🐴", "Horse trot", "Trot like a horse around the room and neigh at someone."],
+        ["📱", "Selfie model", "Strike 5 dramatic model poses in 10 seconds."],
+        ["🧛", "Vampire host", "Introduce the next person as a vampire butler."],
+        ["🪑", "Chair surfer", "Pretend to surf on a chair for 20 seconds."],
+        ["🍳", "Cooking show", "Narrate making a cup of tea like a TV chef."],
+        ["🦒", "Giraffe talk", "Speak while standing on tiptoe, neck stretched, for a minute."],
+        ["🏆", "Acceptance speech", "Give a tearful award acceptance speech for \"Best Sitting\"."],
+        ["🎵", "Hum quiz", "Hum a famous tune until someone guesses it."],
+        ["🤝", "Awkward handshake", "Invent a 5-step secret handshake with someone."],
+        ["🦄", "Unicorn", "Gallop around the room as a majestic unicorn."],
+        ["🛸", "Alien visitor", "Pretend you are an alien learning how to use a spoon."],
+        ["🏄", "Slow-mo replay", "Re-enact your last mistake as a sports replay with commentary."],
+        ["🧊", "Ice cube", "Hold an ice cube in your hand until it melts or you laugh."],
+        ["📞", "Wrong number", "Pretend to take a very strange wrong-number call."],
+        ["🥋", "Karate chop", "Narrate yourself breaking an invisible board with karate."],
+        ["🎠", "Carousel", "Spin around three times and give a speech on the dizziness."]
+    ],
+    hard: [
+        ["🎤", "Opera karaoke", "Sing a pop song in full over-the-top opera style."],
+        ["🎙️", "Stand-up minute", "Do one full minute of stand-up comedy about this room."],
+        ["🧘", "Plank poet", "Recite a poem while holding a plank."],
+        ["🕺", "Dance impressions", "Dance like three different animals, ten seconds each."],
+        ["🍋", "Sour sales pitch", "Pitch a product while eating a lemon slice, if you dare."],
+        ["🎭", "One-person play", "Perform a three-character scene alone, switching voices."],
+        ["🐔", "Chicken opera", "Sing the alphabet like a chicken in a panic."],
+        ["🦸", "Hero origin", "Make up your superhero origin story in 45 seconds, with action."],
+        ["🥄", "Spoon nose", "Balance a spoon on your nose for 20 seconds while telling a joke."],
+        ["💃", "Tango partner", "Dance a dramatic tango with a chair."],
+        ["📣", "Cheerleader", "Lead a full cheer routine for the person who is least cheerful."],
+        ["🤹", "Juggle fail", "Attempt to juggle three items and narrate each drop."],
+        ["🎬", "Death scene", "Perform the most dramatic movie death scene you can imagine."],
+        ["🗣️", "Backwards talk", "Say your full address backwards without stopping."],
+        ["🐺", "Wolf howl", "Howl at an imaginary moon until someone howls back."],
+        ["🧑‍🍳", "Chef meltdown", "Act out a chef whose soufflé has just collapsed."],
+        ["🎸", "Rock opera", "Make up a rock song about your last meal, with a chorus."],
+        ["🌋", "Volcano", "Be a volcano erupting: build up, erupt, and cool down."],
+        ["🕴️", "Moonwalk", "Attempt the moonwalk across the room, no excuses."],
+        ["📖", "Dramatic reading", "Read a shopping list like Shakespeare."],
+        ["🧟", "Zombie wedding", "Act out a zombie proposing marriage, groans only."],
+        ["🎪", "Circus ringmaster", "Introduce yourself as the ringmaster of a flea circus."],
+        ["🦈", "Shark attack", "Mime a shark attack scene, playing both the shark and the swimmer."],
+        ["🤖", "Robot butler", "Serve a drink to everyone as a malfunctioning robot butler."],
+        ["🌮", "Taco tongue", "Say \"Tuesday tacos taste terrific\" ten times fast."],
+        ["👶", "Baby speech", "Give a heartfelt wedding toast, but you are a baby."],
+        ["🥁", "Beatbox intro", "Beatbox for 15 seconds, even if it sounds like a sneeze."],
+        ["🎷", "Lounge singer", "Sing the weather forecast as a smooth lounge singer."],
+        ["🪩", "Disco floor", "Start a one-person disco and get at least one person to join."],
+        ["🐙", "Octopus dance", "Dance with arms and legs moving independently like tentacles."],
+        ["🍿", "Silent film", "Act out a whole movie plot silently until someone guesses it."],
+        ["🧓", "100 years old", "Act out a 100-year-old person doing yoga."],
+        ["🎯", "Trick shot", "Throw a crumpled paper into a bin from across the room, in 3 tries or confess a secret talent."],
+        ["🦩", "Flamingo", "Stand on one leg and give a speech for 30 seconds without falling."],
+        ["🌶️", "Hot take", "Defend a ridiculous opinion, like \"cereal is soup\", for 45 seconds."],
+        ["📸", "Paparazzi", "Run a photoshoot of one person as a diva and give directions."]
+    ]
+};
+const LEVELS = {
+    easy: {label: "Easy", colors: ["#0e7c86", "#12a594"], badge: "#5eead4"},
+    medium: {label: "Medium", colors: ["#5b3fd1", "#7f61f2"], badge: "#c4b5fd"},
+    hard: {label: "Hard", colors: ["#a81d3a", "#df5a2e"], badge: "#fca5a5"},
+    mix: {label: "Surprise", colors: ["#6d3fc9", "#0e8a86"], badge: "#f4e2a6"}
+};
+TASKS.mix = [].concat(TASKS.easy, TASKS.medium, TASKS.hard);                  // every difficulty on one wheel
+const levelOf = t => ["easy", "medium", "hard"].find(k => TASKS[k].includes(t));
+let SEGMENTS = 10, speed = 1;                                   // tuning options
+const $ = id => document.getElementById(id);
+const TAU = Math.PI * 2;
+const total = TASKS.easy.length + TASKS.medium.length + TASKS.hard.length;
+$("count").textContent = total + " funny tasks";
+
+// ---------- state ----------
+let level = "easy", slices = [], rot = 0, spinning = false, winner = -1, flap = 0, lastTask = null, bulbs = 0, soundOn = true;
+const canvas = $("wheel"), g = canvas.getContext("2d");
+let S = 560;
+
+function shuffle(level) {                                     // random tasks for the wheel, never the previous winner
+    const pool = TASKS[level].filter(t => t !== lastTask).sort(() => Math.random() - .5);
+    slices = pool.slice(0, SEGMENTS);
+    winner = -1;
+}
+
+// ---------- drawing ----------
+function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    S = canvas.clientWidth;
+    if (canvas.width !== S * dpr) { canvas.width = canvas.height = S * dpr; }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, S, S);
+    const c = S / 2, R = c - S * .045, seg = TAU / SEGMENTS, cols = LEVELS[level].colors, f = S / 560;
+
+    // outer gold rim with lamps
+    const rim = g.createRadialGradient(c, c, R, c, c, c);
+    rim.addColorStop(0, "#8a6a2b"); rim.addColorStop(.35, "#f1d891"); rim.addColorStop(.7, "#c39a45"); rim.addColorStop(1, "#6b4f1c");
+    g.fillStyle = rim; g.beginPath(); g.arc(c, c, c - 2, 0, TAU); g.fill();
+    for (let i = 0; i < 30; i++) {
+        const a = i / 30 * TAU, lit = spinning ? (i + bulbs) % 2 === 0 : i % 2 === 0;
+        g.fillStyle = lit ? "#fff6d6" : "#8a6a2b";
+        g.shadowColor = lit ? "#ffe9a3" : "transparent"; g.shadowBlur = lit ? 10 * f : 0;
+        g.beginPath(); g.arc(c + Math.cos(a) * (R + S * .022), c + Math.sin(a) * (R + S * .022), 4.2 * f, 0, TAU); g.fill();
+    }
+    g.shadowBlur = 0;
+
+    // segments
+    g.save(); g.translate(c, c); g.rotate(rot);
+    slices.forEach((t, i) => {
+        const a0 = i * seg, a1 = a0 + seg;
+        const grad = g.createRadialGradient(0, 0, R * .1, 0, 0, R);
+        grad.addColorStop(0, cols[i % 2]); grad.addColorStop(1, shade(cols[i % 2], -.35));
+        g.fillStyle = grad; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, a0, a1); g.closePath(); g.fill();
+        if (i === winner && !spinning) { g.fillStyle = "rgba(255,240,190,.38)"; g.fill(); }
+        g.strokeStyle = "rgba(240,215,140,.85)"; g.lineWidth = 2 * f; g.stroke();
+        g.save(); g.rotate(a0 + seg / 2);                     // label runs along the radius
+        g.textBaseline = "middle"; g.textAlign = "center";      // only a hint of the task: its emoji
+        g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = 8;
+        g.font = `${Math.round(46 * f)}px 'Apple Color Emoji','Segoe UI Emoji',sans-serif`;
+        g.fillText(t[0], R * .66, 3 * f); g.shadowBlur = 0;
+        g.restore();
+    });
+    g.restore();
+
+    // hub
+    const hub = g.createRadialGradient(c - 10 * f, c - 10 * f, 4, c, c, 44 * f);
+    hub.addColorStop(0, "#fff1c2"); hub.addColorStop(.5, "#d9b66b"); hub.addColorStop(1, "#7c5c1f");
+    g.fillStyle = hub; g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 14; g.beginPath(); g.arc(c, c, 42 * f, 0, TAU); g.fill(); g.shadowBlur = 0;
+    g.fillStyle = "#12142b"; g.beginPath(); g.arc(c, c, 30 * f, 0, TAU); g.fill();
+    g.fillStyle = "#d9b66b"; g.font = `${Math.round(26 * f)}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("★", c, c + 1);
+
+    // pointer, flicked by every peg it passes
+    g.save(); g.translate(c, S * .006); g.rotate(-flap * .5);
+    g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 10;
+    g.fillStyle = "#f4e2a6"; g.beginPath(); g.moveTo(-17 * f, 0); g.lineTo(17 * f, 0); g.lineTo(0, 46 * f); g.closePath(); g.fill();
+    g.shadowBlur = 0; g.fillStyle = "#c0392b"; g.beginPath(); g.arc(0, 11 * f, 6 * f, 0, TAU); g.fill();
+    g.restore();
+}
+function shade(hex, amt) {
+    const n = parseInt(hex.slice(1), 16), k = amt < 0 ? 0 : 255, p = Math.abs(amt);
+    const ch = s => Math.round((n >> s & 255) + (k - (n >> s & 255)) * p);
+    return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+}
+
+// ---------- sound: a wooden tick for every peg ----------
+let audio;
+function tick() {
+    if (!soundOn) return;
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), v = audio.createGain();
+    o.type = "triangle"; o.frequency.value = 900 + Math.random() * 120;
+    v.gain.setValueAtTime(.08, audio.currentTime); v.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .05);
+    o.connect(v); v.connect(audio.destination); o.start(); o.stop(audio.currentTime + .06);
+}
+
+// ---------- spin: ease-out like a real wheel losing speed ----------
+function spin() {
+    if (spinning) return;
+    shuffle(level);
+    spinning = true; $("spin").disabled = true; $("spin").textContent = "Spinning...";
+    $("status").textContent = "Round and round it goes...";
+    const seg = TAU / SEGMENTS, pick = Math.floor(Math.random() * SEGMENTS), off = (Math.random() - .5) * .7;
+    const from = rot % TAU, base = -Math.PI / 2 - (pick + .5 + off) * seg;      // pointer is at the top
+    let to = base; while (to < from + TAU * 5 * speed) to += TAU;
+    const dur = (5200 + Math.random() * 1800) * speed, t0 = performance.now();
+    let lastPeg = Math.floor(from / seg);
+    (function frame(now) {
+        const t = Math.min((now - t0) / dur, 1), e = 1 - Math.pow(1 - t, 4);
+        rot = from + (to - from) * e;
+        const peg = Math.floor((rot + Math.PI / 2) / seg);
+        if (peg !== lastPeg) { lastPeg = peg; flap = 1; tick(); bulbs++; }
+        flap *= .86;
+        if (t < 1) { draw(); requestAnimationFrame(frame); return; }
+        spinning = false; winner = pick; flap = 0; draw(); finish(slices[pick]);
+    })(t0);
+}
+function finish(t) {
+    lastTask = t;
+    const lv = LEVELS[levelOf(t)];
+    $("front").innerHTML = `<div class="emoji">${t[0]}</div><div class="badge" style="background:${lv.badge}">${lv.label}</div><h2>${t[1]}</h2><p>${t[2]}</p>
+        <div class="acts"><button id="again" class="gold">Spin again</button><button id="close">Close</button></div>`;
+    $("again").onclick = () => { closeReveal(); setTimeout(spin, 450); };
+    $("close").onclick = closeReveal;
+    setTimeout(() => { $("reveal").classList.add("on"); sparks(); }, 350);     // let the winning slice glow first
+    $("status").textContent = "Last task: " + t[1];
+}
+function closeReveal() {
+    $("reveal").classList.remove("on");
+    $("spin").disabled = false; $("spin").textContent = "Spin again";
+}
+$("reveal").onclick = e => { if (e.target.id === "reveal") closeReveal(); };
+document.addEventListener("keydown", e => e.key === "Escape" && closeReveal());
+
+// golden confetti burst when the card turns over
+function sparks() {
+    const cv = $("sparks"), x = cv.getContext("2d"), dpr = window.devicePixelRatio || 1;
+    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const col = ["#f4e2a6", "#d9b66b", "#ffffff", LEVELS[level].colors[1], LEVELS[level].badge];
+    const ps = Array.from({length: 120}, () => {
+        const a = Math.random() * TAU, v = 4 + Math.random() * 11;
+        return {x: innerWidth / 2, y: innerHeight * .45, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, w: 4 + Math.random() * 6, r: Math.random() * TAU, vr: Math.random() * .4 - .2, c: col[Math.floor(Math.random() * col.length)], life: 1};
+    });
+    const t0 = performance.now() + 1500;                       // timed with the flip
+    (function frame(now) {
+        if (now < t0) return requestAnimationFrame(frame);
+        x.clearRect(0, 0, innerWidth, innerHeight);
+        let alive = 0;
+        ps.forEach(p => {
+            p.vy += .28; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.r += p.vr; p.life -= .009;
+            if (p.life <= 0) return; alive++;
+            x.save(); x.globalAlpha = Math.max(p.life, 0); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); x.restore();
+        });
+        if (alive) requestAnimationFrame(frame); else x.clearRect(0, 0, innerWidth, innerHeight);
+    })(performance.now());
+}
+
+// ---------- UI ----------
+$("levels").innerHTML = Object.keys(LEVELS).map(k => `<button data-l="${k}">${LEVELS[k].label}</button>`).join("");
+function setLevel(l) {
+    if (spinning) return;
+    level = l; lastTask = null; shuffle(l); draw();
+    document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", b.dataset.l === l));
+    $("status").textContent = "Spin to reveal your task";
+    $("spin").textContent = "Spin";
+}
+$("levels").onclick = e => e.target.dataset.l && setLevel(e.target.dataset.l);
+$("spin").onclick = spin;
+$("segs").onchange = e => { if (spinning) { e.target.value = SEGMENTS; return; } SEGMENTS = +e.target.value; setLevel(level); };
+$("speed").onchange = e => speed = +e.target.value;
+$("sound").onclick = () => { soundOn = !soundOn; $("sound").textContent = soundOn ? "Sound on" : "Sound off"; };
+window.addEventListener("resize", draw);
+setLevel("easy");
+</script>
+</body>
+</html>
